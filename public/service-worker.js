@@ -5,7 +5,7 @@
 //  • Fotos do R2 e outras origens: não são interceptadas.
 //  • API, login e demais rotas: nunca passam pelo cache.
 // Para forçar a atualização dos usuários após um deploy, incremente VERSION.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const STATIC_CACHE = `scrapbook-static-${VERSION}`;
 
 const PRECACHE = [

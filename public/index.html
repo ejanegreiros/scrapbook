@@ -175,6 +175,9 @@
             </div>
           </div>
         </div>
+        <div class="col-12">
+          <input type="text" class="form-control" name="personName" maxlength="80" data-i18n-placeholder="upload.namePlaceholder" placeholder="Nome (ex: Wenxi)" />
+        </div>
         <div class="col-md-6">
           <input id="photoDate" type="text" class="form-control" name="photoDate" data-i18n-placeholder="upload.datePlaceholder" placeholder="Data da foto" autocomplete="off" />
         </div>
@@ -322,6 +325,10 @@
       </div>
       <div class="modal-body px-4 pb-0">
         <input type="hidden" id="edit-key" />
+        <div class="mb-3">
+          <label class="form-label" for="edit-name" data-i18n="upload.nameLabel">Nome</label>
+          <input type="text" id="edit-name" class="form-control" maxlength="80" />
+        </div>
         <div class="mb-3">
           <label class="form-label" for="edit-location" data-i18n="upload.locationPlaceholder">Localização</label>
           <input type="text" id="edit-location" class="form-control" maxlength="120" />

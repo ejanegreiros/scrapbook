@@ -681,6 +681,13 @@ Object.keys(NAV_LANGUAGE).forEach(l => { translations[l]['nav.language'] = NAV_L
 const RATING_LABEL = { pt: 'Sua avaliação', en: 'Your rating', de: 'Deine Bewertung', es: 'Tu valoración', fr: 'Votre note', it: 'La tua valutazione' };
 Object.keys(RATING_LABEL).forEach(l => { translations[l]['comment.rating'] = RATING_LABEL[l]; });
 
+const NAME_LABEL = { pt: 'Nome', en: 'Name', de: 'Name', es: 'Nombre', fr: 'Nom', it: 'Nome' };
+const NAME_HINT = { pt: 'Nome (ex: Wenxi)', en: 'Name (e.g. Wenxi)', de: 'Name (z. B. Wenxi)', es: 'Nombre (ej.: Wenxi)', fr: 'Nom (ex. : Wenxi)', it: 'Nome (es.: Wenxi)' };
+Object.keys(NAME_LABEL).forEach(l => {
+  translations[l]['upload.nameLabel'] = NAME_LABEL[l];
+  translations[l]['upload.namePlaceholder'] = NAME_HINT[l];
+});
+
 const LOCALES = { pt: 'pt-BR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT' };
 
 let currentLang = localStorage.getItem('lang') || 'pt';

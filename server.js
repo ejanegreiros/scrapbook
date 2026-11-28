@@ -572,6 +572,7 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
 
   const summary = String(req.body.summary || '').trim().slice(0, 500);
   const location = String(req.body.location || '').trim().slice(0, 120);
+  const personName = String(req.body.personName || '').trim().slice(0, 80);
 
   // ── Extrai GPS e data EXIF do buffer ORIGINAL (antes do sharp) ──────────────
   let gps = null;
@@ -663,6 +664,7 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
       photoDate: new Date(photoDate),
       summary,
       location,
+      personName,
       gps,                              // ← coordenadas extraídas do EXIF original
       private: req.body.private === 'true', // imagem visivel apenas para o proprio admin
       uploadedBy: req.session.user.username,
@@ -678,9 +680,9 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
 
 // ─── Editar imagem (admin only) ──────────────────────────────────────────────
 app.patch('/images', ensureAdmin, async (req, res) => {
-  const { key, summary, location, photoDate, private: priv } = req.body || {};
+  const { key, summary, location, personName, photoDate, private: priv } = req.body || {};
   if (!isStr(key, 300) || !key) return res.status(400).json({ error: 'key obrigatoria' });
-  if ((summary !== undefined && !isStr(summary, 500)) || (location !== undefined && !isStr(location, 120))) {
+  if ((summary !== undefined && !isStr(summary, 500)) || (location !== undefined && !isStr(location, 120)) || (personName !== undefined && !isStr(personName, 80))) {
     return res.status(400).json({ error: 'Texto muito longo ou inválido' });
   }
   if (photoDate && isNaN(new Date(photoDate))) return res.status(400).json({ error: 'Data inválida' });
@@ -688,6 +690,7 @@ app.patch('/images', ensureAdmin, async (req, res) => {
     const update = {};
     if (summary  !== undefined) update.summary   = summary.trim();
     if (location !== undefined) update.location  = location.trim();
+    if (personName !== undefined) update.personName = personName.trim();
     if (photoDate !== undefined && photoDate) update.photoDate = new Date(photoDate);
     if (priv     !== undefined) update.private   = priv === true || priv === 'true';
     await imageCollection.updateOne({ key }, { $set: update });

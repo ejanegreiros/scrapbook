@@ -12,3 +12,5 @@ yarn-error.log*
 # Sistema
 .DS_Store
 Thumbs.db
+# Sugestões geradas por scripts/fill-names.js
+nomes.json

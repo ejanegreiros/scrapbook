@@ -333,13 +333,15 @@ function buildCard(img, index, rankPos) {
 
   return el('button', {
     type: 'button', class: 'photo-card', style: `--i:${Math.min(index, 12)}`,
-    'aria-label': `${place} — ${date}`,
+    'aria-label': [img.personName, place, date].filter(Boolean).join(' — '),
     onclick: () => openLightbox(index),
   },
     image, top,
     el('div', { class: 'photo-meta' },
       el('span', { class: 'photo-date', text: date }),
-      el('div', { class: 'photo-place' }, icon('geo-alt-fill'), el('span', { text: place })),
+      // com nome: o nome é o destaque e o local vem abaixo; sem nome: o local continua em destaque
+      img.personName ? el('div', { class: 'photo-name', text: img.personName }) : null,
+      el('div', { class: img.personName ? 'photo-place is-secondary' : 'photo-place' }, icon('geo-alt-fill'), el('span', { text: place })),
       img.summary ? el('p', { class: 'photo-summary', text: img.summary }) : null));
 }
 
@@ -427,7 +429,7 @@ function renderLightbox({ keepImage = false } = {}) {
     // pré-carrega vizinhas
     [1, -1].forEach(d => { const n = lb.list[(lb.index + d + lb.list.length) % lb.list.length]; if (n && n !== img) new Image().src = n.thumbUrl || n.url; });
   }
-  lb.img.alt = img.summary || place;
+  lb.img.alt = img.personName || img.summary || place;
   $('#lb-counter').textContent = `${lb.index + 1} / ${lb.list.length}`;
   $('#lb-prev').hidden = $('#lb-next').hidden = lb.list.length < 2;
   $('#lb-counter').hidden = lb.list.length < 2;
@@ -435,11 +437,12 @@ function renderLightbox({ keepImage = false } = {}) {
   if (!keepImage) lb.root.scrollTop = 0; // nova foto: volta ao topo
 
   $('#lb-date').textContent = formatDate(img.photoDate || img.uploadDate);
-  $('#lb-place').textContent = place;
+  $('#lb-place').textContent = img.personName || place;
   $('#lb-summary').textContent = img.summary || t('gallery.noDescription');
 
   const tags = $('#lb-tags');
   tags.replaceChildren();
+  if (img.personName) tags.append(el('span', { class: 'tag' }, icon('geo-alt-fill'), place));
   if (img.private) tags.append(el('span', { class: 'tag is-private' }, icon('lock-fill'), t('upload.privateBadge')));
   if (img.uploadedBy) tags.append(el('span', { class: 'tag' }, icon('person-fill'), `${t('gallery.uploadedBy')} ${img.uploadedBy}`));
   if (img.gps?.lat != null && img.gps?.lng != null) {
@@ -665,6 +668,7 @@ function buildComposer(img) {
 const editModal = bootstrap.Modal.getOrCreateInstance($('#editModal'));
 function openEditModal(img) {
   $('#edit-key').value = img.key;
+  $('#edit-name').value = img.personName || '';
   $('#edit-location').value = img.location || '';
   $('#edit-summary').value = img.summary || '';
   $('#edit-private').checked = !!img.private;
@@ -675,7 +679,7 @@ function openEditModal(img) {
 $('#edit-save-btn').addEventListener('click', async () => {
   const key = $('#edit-key').value;
   const { ok } = await api('/images', jsonBody('PATCH', {
-    key, location: $('#edit-location').value, summary: $('#edit-summary').value,
+    key, personName: $('#edit-name').value, location: $('#edit-location').value, summary: $('#edit-summary').value,
     photoDate: $('#edit-date').value, private: $('#edit-private').checked,
   }));
   if (!ok) { toast(t('edit.saveError'), 'error'); return; }
@@ -828,6 +832,7 @@ async function handleUpload(event) {
     fd.append('photo', file);
     fd.append('summary', form.summary.value || '');
     fd.append('location', form.location.value || '');
+    fd.append('personName', form.personName.value || '');
     fd.append('photoDate', form.photoDate.value || '');
     fd.append('private', form.private.checked ? 'true' : 'false');
     if (heicGps) { fd.append('gpsLat', heicGps.lat); fd.append('gpsLng', heicGps.lng); }
