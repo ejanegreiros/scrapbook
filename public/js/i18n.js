@@ -688,6 +688,17 @@ Object.keys(NAME_LABEL).forEach(l => {
   translations[l]['upload.namePlaceholder'] = NAME_HINT[l];
 });
 
+const NAMES_TEXT = {
+  pt: ['Sugerir nomes', 'Revise os nomes antes de salvar. Campos vazios não são alterados.', 'Sem sugestão: digite o nome', '{n} de {total} com nome', 'Todas as fotos já têm nome.', '{n} nome(s) salvo(s).', 'Não foi possível processar os nomes.'],
+  en: ['Suggest names', 'Review the names before saving. Empty fields are not changed.', 'No suggestion: type the name', '{n} of {total} with a name', 'All photos already have a name.', '{n} name(s) saved.', 'Could not process the names.'],
+  de: ['Namen vorschlagen', 'Prüfe die Namen vor dem Speichern. Leere Felder bleiben unverändert.', 'Kein Vorschlag: Name eingeben', '{n} von {total} mit Namen', 'Alle Fotos haben bereits einen Namen.', '{n} Name(n) gespeichert.', 'Die Namen konnten nicht verarbeitet werden.'],
+  es: ['Sugerir nombres', 'Revisa los nombres antes de guardar. Los campos vacíos no se modifican.', 'Sin sugerencia: escribe el nombre', '{n} de {total} con nombre', 'Todas las fotos ya tienen nombre.', '{n} nombre(s) guardado(s).', 'No se pudieron procesar los nombres.'],
+  fr: ['Suggérer des noms', 'Vérifiez les noms avant d\'enregistrer. Les champs vides ne sont pas modifiés.', 'Aucune suggestion : saisissez le nom', '{n} sur {total} avec un nom', 'Toutes les photos ont déjà un nom.', '{n} nom(s) enregistré(s).', 'Impossible de traiter les noms.'],
+  it: ['Suggerisci nomi', 'Controlla i nomi prima di salvare. I campi vuoti non vengono modificati.', 'Nessun suggerimento: scrivi il nome', '{n} di {total} con nome', 'Tutte le foto hanno già un nome.', '{n} nome/i salvato/i.', 'Impossibile elaborare i nomi.'],
+};
+const NAMES_KEYS = ['names.button', 'names.help', 'names.empty', 'names.count', 'names.done', 'names.saved', 'names.error'];
+Object.entries(NAMES_TEXT).forEach(([l, values]) => NAMES_KEYS.forEach((k, i) => { translations[l][k] = values[i]; }));
+
 const LOCALES = { pt: 'pt-BR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT' };
 
 let currentLang = localStorage.getItem('lang') || 'pt';

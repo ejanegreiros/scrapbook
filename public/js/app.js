@@ -182,6 +182,7 @@ function renderAuth() {
   $('#strip-user').hidden = !user;
   $('#stat-row').hidden = !user;
   $('#new-image-btn').hidden = !isAdmin();
+  $('#suggest-names-btn').hidden = !isAdmin();
   if (!isAdmin()) $('#admin-actions').hidden = true;
 
   if (user) {
@@ -852,6 +853,73 @@ async function handleUpload(event) {
   }
 }
 $('#upload-form').addEventListener('submit', handleUpload);
+
+// ─── Sugerir nomes (admin) ────────────────────────────────────────────────────
+const namesModalEl = $('#namesModal');
+const namesModal = bootstrap.Modal.getOrCreateInstance(namesModalEl);
+const nameInputs = () => $$('#names-list input[data-key]');
+const filledNames = () => nameInputs().map(i => ({ key: i.dataset.key, name: i.value.trim() })).filter(i => i.name);
+
+function updateNamesCount() {
+  const total = nameInputs().length, filled = filledNames().length;
+  $('#names-count').textContent = total ? t('names.count', { n: filled, total }) : '';
+  $('#names-save').disabled = filled === 0;
+}
+
+function buildNameRow(item, index) {
+  const id = `name-suggestion-${index}`;
+  const input = el('input', { type: 'text', id, class: 'form-control form-control-sm', maxlength: '80', 'data-key': item.key,
+    placeholder: t('names.empty'), oninput: updateNamesCount });
+  input.value = item.suggestion;
+  return el('div', { class: 'name-row' },
+    el('img', { src: item.thumbUrl, alt: '', loading: 'lazy' }),
+    el('div', { class: 'min-w-0 flex-grow-1' },
+      el('label', { class: 'name-row-place', for: id, text: item.location || t('gallery.noLocation') }),
+      el('p', { class: 'name-row-summary', text: item.summary || t('gallery.noDescription') }),
+      input));
+}
+
+async function openNamesModal() {
+  const list = $('#names-list');
+  list.replaceChildren(el('p', { class: 'text-secondary', text: t('comment.loading') }));
+  updateNamesCount();
+  namesModal.show();
+  try {
+    const { ok, data } = await api('/images/name-suggestions');
+    if (!ok || !Array.isArray(data)) throw new Error('names');
+    if (!data.length) { list.replaceChildren(el('p', { class: 'text-secondary', text: t('names.done') })); return; }
+    // sem sugestão primeiro, para facilitar o preenchimento manual
+    data.sort((a, b) => Number(!!a.suggestion) - Number(!!b.suggestion));
+    list.replaceChildren(...data.map(buildNameRow));
+    updateNamesCount();
+  } catch {
+    list.replaceChildren(el('p', { class: 'text-danger', text: t('names.error') }));
+  }
+}
+
+async function saveNames() {
+  const items = filledNames();
+  if (!items.length) return;
+  const btn = $('#names-save');
+  btn.disabled = true;
+  let updated = 0;
+  try {
+    // envia em lotes para respeitar o limite do servidor
+    for (let i = 0; i < items.length; i += 100) {
+      const { ok, data } = await api('/images/names', jsonBody('POST', { items: items.slice(i, i + 100) }));
+      if (!ok) throw new Error('names');
+      updated += data.updated;
+    }
+    namesModal.hide();
+    toast(t('names.saved', { n: updated }));
+  } catch {
+    toast(t('names.error'), 'error'); // a lista continua aberta para tentar de novo
+    btn.disabled = false;
+  }
+  if (updated) await loadImages();
+}
+$('#suggest-names-btn').addEventListener('click', openNamesModal);
+$('#names-save').addEventListener('click', saveNames);
 
 // ─── PWA ──────────────────────────────────────────────────────────────────────
 if ('serviceWorker' in navigator) {

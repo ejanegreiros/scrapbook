@@ -217,6 +217,9 @@
           <h2><span data-i18n="gallery.title">Galeria</span><span class="count-pill" id="gallery-count" hidden></span></h2>
           <p data-i18n="gallery.subtitle">Veja as imagens enviadas e deixe seu comentário.</p>
         </div>
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="suggest-names-btn" hidden>
+          <i class="bi bi-magic me-1" aria-hidden="true"></i><span data-i18n="names.button">Sugerir nomes</span>
+        </button>
       </div>
       <div class="toolbar">
         <div id="location-filter-buttons" class="chips" role="group" aria-label="Filtro"></div>
@@ -349,6 +352,27 @@
       <div class="modal-footer border-0 px-4 pb-4">
         <button class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" data-i18n="gallery.editCancel">Cancelar</button>
         <button class="btn btn-primary px-4" id="edit-save-btn" data-i18n="gallery.editSave">Salvar</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ Modal: sugerir nomes ═════════ -->
+<div class="modal fade" id="namesModal" tabindex="-1" aria-labelledby="namesModalLabel" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-lg">
+    <div class="modal-content">
+      <div class="modal-header border-0 px-4 pt-4 pb-2">
+        <div>
+          <h5 class="modal-title fs-4" id="namesModalLabel" data-i18n="names.button">Sugerir nomes</h5>
+          <small class="text-secondary" data-i18n="names.help">Revise os nomes antes de salvar. Campos vazios não são alterados.</small>
+        </div>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" data-i18n-aria="lightbox.close" aria-label="Fechar"></button>
+      </div>
+      <div class="modal-body px-4" id="names-list"></div>
+      <div class="modal-footer px-4">
+        <span class="text-secondary small me-auto" id="names-count" aria-live="polite"></span>
+        <button type="button" class="btn btn-outline-secondary px-4" data-bs-dismiss="modal" data-i18n="gallery.editCancel">Cancelar</button>
+        <button type="button" class="btn btn-primary px-4" id="names-save" data-i18n="gallery.editSave">Salvar</button>
       </div>
     </div>
   </div>

@@ -9,6 +9,7 @@ const helmet = require('helmet');
 const rateLimit = require('express-rate-limit');
 const sharp = require('sharp');
 const exifr = require('exifr');
+const { suggestName } = require('./lib/suggest-name');
 const { MongoClient } = require('mongodb');
 const {
   S3Client,
@@ -675,6 +676,55 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
   } catch (error) {
     console.error(error);
     return res.status(500).json({ error: 'Erro ao enviar imagem' });
+  }
+});
+
+// ─── Nomes dos personagens (admin) ───────────────────────────────────────────
+const withoutName = { $or: [{ personName: { $exists: false } }, { personName: '' }, { personName: null }] };
+// mesmas regras de visibilidade da galeria: fotos privadas só aparecem para quem enviou
+const visibleToAdmin = username => ({ $or: [{ private: { $ne: true } }, { uploadedBy: username }] });
+
+// Lista as fotos sem nome com a sugestão extraída da descrição (não altera o banco)
+app.get('/images/name-suggestions', ensureAdmin, async (req, res) => {
+  if (!imageCollection) return res.status(503).json({ error: 'MongoDB não disponível' });
+  try {
+    const docs = await imageCollection
+      .find({ $and: [withoutName, visibleToAdmin(req.session.user.username)] })
+      .sort({ location: 1, uploadDate: 1 })
+      .toArray();
+    return res.json(docs.map(d => ({
+      key: d.key,
+      thumbUrl: d.thumbUrl || d.url,
+      location: d.location || '',
+      summary: d.summary || '',
+      suggestion: suggestName(d.summary),
+    })));
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Erro ao sugerir nomes' });
+  }
+});
+
+// Grava os nomes revisados; nunca sobrescreve um nome já preenchido
+app.post('/images/names', ensureAdmin, async (req, res) => {
+  const items = req.body?.items;
+  const valid = Array.isArray(items) && items.length > 0 && items.length <= 100
+    && items.every(i => i && isStr(i.key, 300) && i.key && isStr(i.name, 80) && i.name.trim());
+  if (!valid) return res.status(400).json({ error: 'Lista de nomes inválida' });
+  if (!imageCollection) return res.status(503).json({ error: 'MongoDB não disponível' });
+  try {
+    let updated = 0;
+    for (const item of items) {
+      const result = await imageCollection.updateOne(
+        { $and: [{ key: item.key }, withoutName, visibleToAdmin(req.session.user.username)] },
+        { $set: { personName: item.name.trim() } }
+      );
+      updated += result.modifiedCount;
+    }
+    return res.json({ ok: true, updated });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Erro ao salvar nomes' });
   }
 });
 
