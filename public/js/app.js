@@ -757,11 +757,11 @@ $('#edit-save-btn').addEventListener('click', async () => {
   const btn = $('#edit-save-btn');
   btn.disabled = true;
   try {
-    const { ok } = await api('/images', jsonBody('PATCH', {
+    const { ok, data } = await api('/images', jsonBody('PATCH', {
       key, personName: $('#edit-name').value, location: $('#edit-location').value, summary: $('#edit-summary').value,
       photoDate: $('#edit-date').value, private: $('#edit-private').checked,
     }));
-    if (!ok) { toast(t('edit.saveError'), 'error'); return; }
+    if (!ok) { toast(data?.error || t('edit.saveError'), 'error'); return; }
     if (focusPicker.changed) {
       const focus = await api('/images/focus', jsonBody('POST', { key, x: focusPicker.x, y: focusPicker.y }));
       if (!focus.ok) { toast(t('focus.error'), 'error'); return; }

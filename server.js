@@ -204,6 +204,7 @@ const commentLimiter = rateLimit({
 
 // ─── Helpers de validação ─────────────────────────────────────────────────────
 const isStr = (v, max = 500) => typeof v === 'string' && v.length <= max;
+const MAX_SUMMARY = 5000; // descrição das fotos
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 function safeEqual(a, b) {
   if (typeof a !== 'string' || typeof b !== 'string') return false;
@@ -571,7 +572,7 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
     return res.status(500).json({ error: 'MongoDB não está disponível' });
   }
 
-  const summary = String(req.body.summary || '').trim().slice(0, 500);
+  const summary = String(req.body.summary || '').trim().slice(0, MAX_SUMMARY);
   const location = String(req.body.location || '').trim().slice(0, 120);
   const personName = String(req.body.personName || '').trim().slice(0, 80);
 
@@ -781,7 +782,7 @@ app.post('/images/thumbs/rebuild', ensureAdmin, async (req, res) => {
 app.patch('/images', ensureAdmin, async (req, res) => {
   const { key, summary, location, personName, photoDate, private: priv } = req.body || {};
   if (!isStr(key, 300) || !key) return res.status(400).json({ error: 'key obrigatoria' });
-  if ((summary !== undefined && !isStr(summary, 500)) || (location !== undefined && !isStr(location, 120)) || (personName !== undefined && !isStr(personName, 80))) {
+  if ((summary !== undefined && !isStr(summary, MAX_SUMMARY)) || (location !== undefined && !isStr(location, 120)) || (personName !== undefined && !isStr(personName, 80))) {
     return res.status(400).json({ error: 'Texto muito longo ou inválido' });
   }
   if (photoDate && isNaN(new Date(photoDate))) return res.status(400).json({ error: 'Data inválida' });
