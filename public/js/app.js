@@ -183,6 +183,7 @@ function renderAuth() {
   $('#stat-row').hidden = !user;
   $('#new-image-btn').hidden = !isAdmin();
   $('#suggest-names-btn').hidden = !isAdmin();
+  $('#rebuild-thumbs-btn').hidden = !isAdmin();
   if (!isAdmin()) $('#admin-actions').hidden = true;
 
   if (user) {
@@ -665,6 +666,79 @@ function buildComposer(img) {
     el('div', { class: 'compose-row' }, textarea, send));
 }
 
+// ─── Enquadramento do card (admin) ────────────────────────────────────────────
+const focusPicker = { x: 0.5, y: 0.5, changed: false };
+const focusImage = $('#focus-image');
+const CARD_RATIO = 4 / 5; // mesmo formato das miniaturas (lib/thumbnail.js)
+const clamp01 = (v, max = 1) => Math.min(Math.max(v, 0), max);
+
+// Desenha a área que vai aparecer no card (mesma conta feita no servidor)
+function drawFocusFrame() {
+  const { naturalWidth: w, naturalHeight: h } = focusImage;
+  const frame = $('#focus-frame');
+  frame.hidden = !w;
+  if (!w) return;
+  const ratio = w / h;
+  const fw = ratio > CARD_RATIO ? CARD_RATIO / ratio : 1;
+  const fh = ratio > CARD_RATIO ? 1 : ratio / CARD_RATIO;
+  frame.style.width = `${fw * 100}%`;
+  frame.style.height = `${fh * 100}%`;
+  frame.style.left = `${clamp01(focusPicker.x - fw / 2, 1 - fw) * 100}%`;
+  frame.style.top = `${clamp01(focusPicker.y - fh / 2, 1 - fh) * 100}%`;
+}
+function setFocus(x, y) {
+  focusPicker.x = +clamp01(x).toFixed(4);
+  focusPicker.y = +clamp01(y).toFixed(4);
+  focusPicker.changed = true;
+  drawFocusFrame();
+}
+function loadFocusPicker(img) {
+  Object.assign(focusPicker, { x: img.focus?.x ?? 0.5, y: img.focus?.y ?? 0.5, changed: false });
+  $('#focus-frame').hidden = true;
+  focusImage.removeAttribute('src');
+  focusImage.src = img.url;
+}
+focusImage.addEventListener('load', drawFocusFrame);
+$('#focus-picker').addEventListener('click', e => {
+  if (!focusImage.naturalWidth) return;
+  const r = focusImage.getBoundingClientRect();
+  setFocus((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height);
+});
+$('#focus-picker').addEventListener('keydown', e => {
+  const step = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+  if (!step || !focusImage.naturalWidth) return;
+  e.preventDefault();
+  setFocus(focusPicker.x + step[0] * 0.05, focusPicker.y + step[1] * 0.05);
+});
+
+// ─── Refazer miniaturas antigas (admin) ───────────────────────────────────────
+async function rebuildThumbs() {
+  if (!(await confirmDialog(t('thumbs.confirm'), t('thumbs.button')))) return;
+  const btn = $('#rebuild-thumbs-btn');
+  const label = $('span', btn);
+  btn.disabled = true;
+  let done = 0, remaining = 1;
+  const skip = []; // fotos que falharam não são tentadas de novo nesta rodada
+  try {
+    while (remaining > 0) {
+      const { ok, data } = await api('/images/thumbs/rebuild', jsonBody('POST', { skip }));
+      if (!ok) throw new Error('thumbs');
+      done += data.done;
+      skip.push(...data.failed);
+      remaining = data.remaining;
+      label.textContent = t('thumbs.progress', { n: remaining });
+    }
+    toast(t('thumbs.finished', { n: done, failed: skip.length }), skip.length ? 'error' : 'success');
+  } catch {
+    toast(t('focus.error'), 'error'); // clicar de novo continua de onde parou
+  } finally {
+    btn.disabled = false;
+    label.textContent = t('thumbs.button');
+    if (done) await loadImages();
+  }
+}
+$('#rebuild-thumbs-btn').addEventListener('click', rebuildThumbs);
+
 // ─── Editar imagem (admin) ────────────────────────────────────────────────────
 const editModal = bootstrap.Modal.getOrCreateInstance($('#editModal'));
 function openEditModal(img) {
@@ -675,15 +749,24 @@ function openEditModal(img) {
   $('#edit-private').checked = !!img.private;
   const d = img.photoDate ? new Date(img.photoDate) : null;
   $('#edit-date').value = d && !isNaN(d) ? d.toISOString().slice(0, 10) : '';
+  loadFocusPicker(img);
   editModal.show();
 }
 $('#edit-save-btn').addEventListener('click', async () => {
   const key = $('#edit-key').value;
-  const { ok } = await api('/images', jsonBody('PATCH', {
-    key, personName: $('#edit-name').value, location: $('#edit-location').value, summary: $('#edit-summary').value,
-    photoDate: $('#edit-date').value, private: $('#edit-private').checked,
-  }));
-  if (!ok) { toast(t('edit.saveError'), 'error'); return; }
+  const btn = $('#edit-save-btn');
+  btn.disabled = true;
+  try {
+    const { ok } = await api('/images', jsonBody('PATCH', {
+      key, personName: $('#edit-name').value, location: $('#edit-location').value, summary: $('#edit-summary').value,
+      photoDate: $('#edit-date').value, private: $('#edit-private').checked,
+    }));
+    if (!ok) { toast(t('edit.saveError'), 'error'); return; }
+    if (focusPicker.changed) {
+      const focus = await api('/images/focus', jsonBody('POST', { key, x: focusPicker.x, y: focusPicker.y }));
+      if (!focus.ok) { toast(t('focus.error'), 'error'); return; }
+    }
+  } finally { btn.disabled = false; }
   editModal.hide();
   await loadImages();
   const idx = viewList.findIndex(i => i.key === key);

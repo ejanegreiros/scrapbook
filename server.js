@@ -10,12 +10,14 @@ const rateLimit = require('express-rate-limit');
 const sharp = require('sharp');
 const exifr = require('exifr');
 const { suggestName } = require('./lib/suggest-name');
+const { THUMB_VERSION, storeThumb, thumbKeyOf } = require('./lib/thumbnail');
 const { MongoClient } = require('mongodb');
 const {
   S3Client,
   ListObjectsV2Command,
   PutObjectCommand,
   DeleteObjectCommand,
+  GetObjectCommand,
 } = require('@aws-sdk/client-s3');
 
 const app = express();
@@ -184,8 +186,6 @@ app.use(
 // Avaliação dos comentários: inteiro de 1 a 5
 const isRating = v => Number.isInteger(v) && v >= 1 && v <= 5;
 
-// Miniaturas ficam no mesmo bucket, sob o prefixo thumbs/
-const thumbKeyFor = key => `thumbs/${key}`;
 
 // ─── Rate limit ───────────────────────────────────────────────────────────────
 const limiterOptions = { standardHeaders: 'draft-7', legacyHeaders: false };
@@ -630,37 +630,23 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
       .webp({ quality: 85 })
       .toBuffer();
 
-    // Miniatura (640px) para a galeria: carrega muito mais rápido que a imagem original
-    const thumbBuffer = await sharp(processedBuffer)
-      .resize(640, 800, { fit: 'cover', position: 'attention' })
-      .webp({ quality: 78 })
-      .toBuffer();
-
     const originalName = req.file.originalname.replace(/\.[^.]+$/, '');
     const key = `${originalName}.webp`;
-    const thumbKey = thumbKeyFor(key);
-
-    await Promise.all([
-      s3.send(new PutObjectCommand({
-        Bucket: process.env.R2_BUCKET,
-        Key: key,
-        Body: processedBuffer,
-        ContentType: 'image/webp',
-        CacheControl: 'public, max-age=31536000, immutable',
-      })),
-      s3.send(new PutObjectCommand({
-        Bucket: process.env.R2_BUCKET,
-        Key: thumbKey,
-        Body: thumbBuffer,
-        ContentType: 'image/webp',
-        CacheControl: 'public, max-age=31536000, immutable',
-      })),
-    ]);
+    await s3.send(new PutObjectCommand({
+      Bucket: process.env.R2_BUCKET,
+      Key: key,
+      Body: processedBuffer,
+      ContentType: 'image/webp',
+      CacheControl: 'public, max-age=31536000, immutable',
+    }));
+    // Miniatura (640x800) para a galeria, recortada pelo centro
+    const previous = await imageCollection.findOne({ key });
+    const thumb = await storeThumb({ s3, bucket: process.env.R2_BUCKET, publicUrl, key, buffer: processedBuffer });
 
     const document = {
       key,
       url: `${publicUrl}/${encodeURIComponent(key)}`,
-      thumbUrl: `${publicUrl}/thumbs/${encodeURIComponent(key)}`,
+      ...thumb,
       uploadDate: new Date(),
       photoDate: new Date(photoDate),
       summary,
@@ -672,6 +658,7 @@ app.post('/upload', ensureSignedIn, upload.single('photo'), async (req, res) => 
     };
 
     await imageCollection.updateOne({ key }, { $set: document }, { upsert: true });
+    if (previous) await deleteThumb(thumbKeyOf(previous));
     return res.json({ ok: true });
   } catch (error) {
     console.error(error);
@@ -728,6 +715,68 @@ app.post('/images/names', ensureAdmin, async (req, res) => {
   }
 });
 
+// ─── Miniaturas (admin) ──────────────────────────────────────────────────────
+const deleteThumb = Key => s3.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key }))
+  .catch(e => console.warn('Não foi possível remover a miniatura antiga:', e.message));
+
+// Refaz a miniatura de uma foto a partir da imagem original (que nunca é alterada)
+async function rebuildThumb(doc, focus) {
+  const original = await s3.send(new GetObjectCommand({ Bucket: process.env.R2_BUCKET, Key: doc.key }));
+  const buffer = Buffer.from(await original.Body.transformToByteArray());
+  const thumb = await storeThumb({ s3, bucket: process.env.R2_BUCKET, publicUrl, key: doc.key, buffer, focus });
+  await imageCollection.updateOne({ key: doc.key }, { $set: thumb });
+  await deleteThumb(thumbKeyOf(doc));
+  return thumb;
+}
+
+// Define o ponto da foto que deve ficar no centro do card
+app.post('/images/focus', ensureAdmin, async (req, res) => {
+  const { key, x, y } = req.body || {};
+  const inRange = v => typeof v === 'number' && v >= 0 && v <= 1;
+  if (!isStr(key, 300) || !key || !inRange(x) || !inRange(y)) return res.status(400).json({ error: 'Posição inválida' });
+  if (!imageCollection) return res.status(503).json({ error: 'MongoDB não disponível' });
+  try {
+    const doc = await imageCollection.findOne({ $and: [{ key }, visibleToAdmin(req.session.user.username)] });
+    if (!doc) return res.status(404).json({ error: 'Imagem não encontrada' });
+    const thumb = await rebuildThumb(doc, { x, y });
+    return res.json({ ok: true, thumbUrl: thumb.thumbUrl });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Erro ao ajustar a miniatura' });
+  }
+});
+
+// Refaz, em pequenos lotes, as miniaturas antigas (mantendo ajustes manuais).
+// O navegador chama repetidamente até "remaining" chegar a zero.
+app.post('/images/thumbs/rebuild', ensureAdmin, async (req, res) => {
+  const skip = req.body?.skip ?? [];
+  if (!Array.isArray(skip) || skip.length > 500 || !skip.every(k => isStr(k, 300))) {
+    return res.status(400).json({ error: 'Requisição inválida' });
+  }
+  if (!imageCollection) return res.status(503).json({ error: 'MongoDB não disponível' });
+  try {
+    const pending = await imageCollection
+      .find({ $and: [{ thumbVersion: { $ne: THUMB_VERSION } }, visibleToAdmin(req.session.user.username)] })
+      .toArray();
+    const queue = pending.filter(d => !skip.includes(d.key));
+    const failed = [];
+    let done = 0;
+    for (const doc of queue.slice(0, 5)) {
+      try {
+        await rebuildThumb(doc, doc.focus);
+        done++;
+      } catch (e) {
+        console.error('Miniatura:', doc.key, e.message);
+        failed.push(doc.key);
+      }
+    }
+    return res.json({ done, failed, remaining: queue.length - done - failed.length });
+  } catch (e) {
+    console.error(e);
+    return res.status(500).json({ error: 'Erro ao refazer miniaturas' });
+  }
+});
+
 // ─── Editar imagem (admin only) ──────────────────────────────────────────────
 app.patch('/images', ensureAdmin, async (req, res) => {
   const { key, summary, location, personName, photoDate, private: priv } = req.body || {};
@@ -763,6 +812,8 @@ app.delete('/images', ensureSignedIn, async (req, res) => {
   try {
     const decodedKey = key; // o Express já decodifica a query string
 
+    let thumbKey = thumbKeyOf({ key: decodedKey });
+
     if (imageCollection) {
       const image = await imageCollection.findOne({ key: decodedKey });
       if (!image) return res.status(404).json({ error: 'Imagem não encontrada' });
@@ -773,11 +824,11 @@ app.delete('/images', ensureSignedIn, async (req, res) => {
       if (!isOwner && !isAdmin) {
         return res.status(403).json({ error: 'Sem permissão para excluir esta imagem' });
       }
+      thumbKey = thumbKeyOf(image);
     }
 
     await s3.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: decodedKey }));
-    // remove também a miniatura (pode não existir em fotos antigas)
-    await s3.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: thumbKeyFor(decodedKey) })).catch(() => {});
+    await deleteThumb(thumbKey); // pode não existir em fotos antigas
     if (imageCollection) await imageCollection.deleteOne({ key: decodedKey });
     return res.json({ ok: true });
   } catch (error) {

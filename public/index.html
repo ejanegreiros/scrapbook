@@ -217,9 +217,14 @@
           <h2><span data-i18n="gallery.title">Galeria</span><span class="count-pill" id="gallery-count" hidden></span></h2>
           <p data-i18n="gallery.subtitle">Veja as imagens enviadas e deixe seu comentário.</p>
         </div>
+        <div class="d-flex flex-wrap gap-2">
         <button type="button" class="btn btn-outline-primary btn-sm px-3" id="suggest-names-btn" hidden>
           <i class="bi bi-magic me-1" aria-hidden="true"></i><span data-i18n="names.button">Sugerir nomes</span>
         </button>
+        <button type="button" class="btn btn-outline-primary btn-sm px-3" id="rebuild-thumbs-btn" hidden>
+          <i class="bi bi-crop me-1" aria-hidden="true"></i><span data-i18n="thumbs.button">Centralizar miniaturas</span>
+        </button>
+        </div>
       </div>
       <div class="toolbar">
         <div id="location-filter-buttons" class="chips" role="group" aria-label="Filtro"></div>
@@ -320,7 +325,7 @@
 
 <!-- ═════════ Modal: editar imagem ═════════ -->
 <div class="modal fade" id="editModal" tabindex="-1" aria-labelledby="editModalLabel" aria-hidden="true">
-  <div class="modal-dialog modal-dialog-centered" style="max-width:500px">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable" style="max-width:500px">
     <div class="modal-content">
       <div class="modal-header border-0 px-4 pt-4 pb-0">
         <h5 class="modal-title fs-4" id="editModalLabel" data-i18n="gallery.editTitle">Editar imagem</h5>
@@ -328,6 +333,14 @@
       </div>
       <div class="modal-body px-4 pb-0">
         <input type="hidden" id="edit-key" />
+        <div class="mb-3 text-center">
+          <span class="form-label d-block text-start" data-i18n="focus.label">Enquadramento do card</span>
+          <div class="focus-picker" id="focus-picker" tabindex="0" role="application" data-i18n-aria="focus.help">
+            <img id="focus-image" alt="" />
+            <div class="focus-frame" id="focus-frame" hidden></div>
+          </div>
+          <small class="text-secondary d-block mt-1" data-i18n="focus.help">Clique no personagem. A área destacada é a que aparece no card.</small>
+        </div>
         <div class="mb-3">
           <label class="form-label" for="edit-name" data-i18n="upload.nameLabel">Nome</label>
           <input type="text" id="edit-name" class="form-control" maxlength="80" />

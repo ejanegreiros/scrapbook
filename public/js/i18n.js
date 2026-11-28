@@ -699,6 +699,17 @@ const NAMES_TEXT = {
 const NAMES_KEYS = ['names.button', 'names.help', 'names.empty', 'names.count', 'names.done', 'names.saved', 'names.error'];
 Object.entries(NAMES_TEXT).forEach(([l, values]) => NAMES_KEYS.forEach((k, i) => { translations[l][k] = values[i]; }));
 
+const THUMB_TEXT = {
+  pt: ['Enquadramento do card', 'Clique no personagem. A área destacada é a que aparece no card.', 'Não foi possível ajustar a miniatura.', 'Centralizar miniaturas', 'Refazer pelo centro as miniaturas antigas? Os ajustes manuais são mantidos.', 'Faltam {n}…', '{n} miniatura(s) refeita(s). Falhas: {failed}.'],
+  en: ['Card framing', 'Click on the character. The highlighted area is what shows on the card.', 'Could not adjust the thumbnail.', 'Center thumbnails', 'Rebuild old thumbnails from the center? Manual adjustments are kept.', '{n} left…', '{n} thumbnail(s) rebuilt. Failures: {failed}.'],
+  de: ['Bildausschnitt der Karte', 'Klicke auf die Person. Der markierte Bereich erscheint auf der Karte.', 'Das Vorschaubild konnte nicht angepasst werden.', 'Vorschaubilder zentrieren', 'Alte Vorschaubilder zentriert neu erstellen? Manuelle Anpassungen bleiben erhalten.', 'Noch {n}…', '{n} Vorschaubild(er) neu erstellt. Fehler: {failed}.'],
+  es: ['Encuadre de la tarjeta', 'Haz clic en el personaje. El área destacada es la que aparece en la tarjeta.', 'No se pudo ajustar la miniatura.', 'Centrar miniaturas', '¿Rehacer desde el centro las miniaturas antiguas? Los ajustes manuales se mantienen.', 'Faltan {n}…', '{n} miniatura(s) rehecha(s). Fallos: {failed}.'],
+  fr: ['Cadrage de la carte', 'Cliquez sur le personnage. La zone mise en évidence apparaît sur la carte.', 'Impossible d\'ajuster la miniature.', 'Centrer les miniatures', 'Recréer les anciennes miniatures à partir du centre ? Les réglages manuels sont conservés.', 'Reste {n}…', '{n} miniature(s) recréée(s). Échecs : {failed}.'],
+  it: ['Inquadratura della scheda', 'Clicca sul personaggio. L\'area evidenziata è quella che appare nella scheda.', 'Impossibile regolare la miniatura.', 'Centra miniature', 'Rigenerare dal centro le vecchie miniature? Le regolazioni manuali restano.', 'Mancano {n}…', '{n} miniatura/e rigenerata/e. Errori: {failed}.'],
+};
+const THUMB_KEYS = ['focus.label', 'focus.help', 'focus.error', 'thumbs.button', 'thumbs.confirm', 'thumbs.progress', 'thumbs.finished'];
+Object.entries(THUMB_TEXT).forEach(([l, values]) => THUMB_KEYS.forEach((k, i) => { translations[l][k] = values[i]; }));
+
 const LOCALES = { pt: 'pt-BR', en: 'en-US', de: 'de-DE', es: 'es-ES', fr: 'fr-FR', it: 'it-IT' };
 
 let currentLang = localStorage.getItem('lang') || 'pt';

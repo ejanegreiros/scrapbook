@@ -1,15 +1,15 @@
 /**
- * Gera miniaturas (640x800, WebP) para as fotos que ainda não têm `thumbUrl`.
+ * Gera miniaturas (640x800, WebP, recorte central ou no ponto escolhido) para fotos sem miniatura ou com miniatura antiga.
  *
  * Uso:  node scripts/generate-thumbs.js          → mostra o que seria feito (dry-run)
  *       node scripts/generate-thumbs.js --apply  → envia as miniaturas ao R2 e grava thumbUrl no MongoDB
  *
- * É seguro rodar várias vezes: só processa fotos sem thumbUrl e nunca altera/apaga a imagem original.
+ * É seguro rodar várias vezes: só processa miniaturas ausentes ou antigas e nunca altera/apaga a imagem original.
  */
 require('dotenv').config();
-const sharp = require('sharp');
+const { THUMB_VERSION, storeThumb, thumbKeyOf } = require('../lib/thumbnail');
 const { MongoClient } = require('mongodb');
-const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
+const { S3Client, DeleteObjectCommand } = require('@aws-sdk/client-s3');
 
 const apply = process.argv.includes('--apply');
 const publicUrl = process.env.R2_PUBLIC_URL || 'https://pub-1b9f56270eda4c8cbdb655d80c3c2ab0.r2.dev';
@@ -26,26 +26,19 @@ const s3 = new S3Client({
   await client.connect();
   const images = client.db(process.env.MONGO_DB || 'r2_gallery').collection(process.env.MONGO_COLLECTION || 'images');
 
-  const pending = await images.find({ thumbUrl: { $exists: false } }).toArray();
-  console.log(`${pending.length} foto(s) sem miniatura.${apply ? '' : ' (dry-run: use --apply para gerar)'}`);
+  const pending = await images.find({ thumbVersion: { $ne: THUMB_VERSION } }).toArray();
+  console.log(`${pending.length} foto(s) com miniatura ausente ou antiga.${apply ? '' : ' (dry-run: use --apply para gerar)'}`);
 
   let done = 0, failed = 0;
   for (const doc of pending) {
-    const thumbKey = `thumbs/${doc.key}`;
-    if (!apply) { console.log(`  • ${doc.key} → ${thumbKey}`); continue; }
+    if (!apply) { console.log(`  • ${doc.key}`); continue; }
     try {
       const res = await fetch(doc.url);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const input = Buffer.from(await res.arrayBuffer());
-      const thumb = await sharp(input, { failOn: 'none' })
-        .resize(640, 800, { fit: 'cover', position: 'attention' })
-        .webp({ quality: 78 })
-        .toBuffer();
-      await s3.send(new PutObjectCommand({
-        Bucket: process.env.R2_BUCKET, Key: thumbKey, Body: thumb,
-        ContentType: 'image/webp', CacheControl: 'public, max-age=31536000, immutable',
-      }));
-      await images.updateOne({ _id: doc._id }, { $set: { thumbUrl: `${publicUrl}/thumbs/${encodeURIComponent(doc.key)}` } });
+      const thumb = await storeThumb({ s3, bucket: process.env.R2_BUCKET, publicUrl, key: doc.key, buffer: input, focus: doc.focus });
+      await images.updateOne({ _id: doc._id }, { $set: thumb });
+      await s3.send(new DeleteObjectCommand({ Bucket: process.env.R2_BUCKET, Key: thumbKeyOf(doc) })).catch(() => {});
       done++;
       console.log(`  ✓ ${doc.key}`);
     } catch (e) {
